@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diorama 3D Interaktif: Audit Siklus Penjualan PT TLI (2023)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #090d16;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7);
+    }
+    .glass-btn {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .glass-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(248, 250, 252, 0.4);
+      transform: translateY(-2px);
+    }
+    .glass-btn.active {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      border-color: #60a5fa;
+      box-shadow: 0 0 18px rgba(37, 99, 235, 0.45);
+    }
+    /* Custom scrollbar for detail drawer */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+
+    /* Floating HTML Labels over 3D Pins */
+    .pin-label {
+      position: absolute;
+      transform: translate(-50%, -140%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.2s ease;
+      z-index: 5;
+    }
+    .pin-label:hover {
+      transform: translate(-50%, -150%) scale(1.06);
+      z-index: 20;
+    }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Container for Dynamic 3D Projected HTML Badges -->
+  <div id="labels-container" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Top Left Header & Audit Trail Controls -->
+  <header class="fixed top-4 left-4 z-20 glass-panel p-4 rounded-2xl max-w-sm sm:max-w-md">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+        <span class="text-[11px] font-bold tracking-widest uppercase text-amber-400">Arens et al. (2023) • Bab 14</span>
+      </div>
+      <span class="text-[11px] font-mono-code px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">TB 2023</span>
+    </div>
+    <h1 class="text-base sm:text-lg font-extrabold text-white mt-1 leading-tight">
+      Diorama 3D Audit Siklus Penjualan & Penagihan
+    </h1>
+    <p class="text-xs text-slate-300 mt-0.5 font-medium">PT Techno Logistik Indonesia (TLI)</p>
+
+    <!-- Interactive Toggles -->
+    <div class="mt-3 pt-3 border-t border-slate-700/70 flex flex-wrap items-center gap-2">
+      <button id="btn-trail" onclick="toggleAuditTrail()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white flex items-center gap-1.5 transition shadow">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        <span>Benang Jejak Audit: ON</span>
+      </button>
+      <button id="btn-labels" onclick="toggleLabels()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition">
+        🏷️ Label 3D: ON
+      </button>
+      <button onclick="openSimulatorModal()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/90 hover:bg-emerald-500 text-white flex items-center gap-1 transition shadow">
+        📊 Simulasi AJE 1-5 & Opini
+      </button>
+    </div>
+  </header>
+
+  <!-- Right Side Detail Inspector Drawer (Hidden by default) -->
+  <aside id="detail-drawer" class="hidden fixed top-4 right-4 z-30 glass-panel rounded-2xl w-[92vw] sm:w-96 max-h-[84vh] flex flex-col overflow-hidden transition-all duration-300">
+    <!-- Drawer Header -->
+    <div class="p-4 border-b border-slate-700/80 flex items-start justify-between gap-3 bg-slate-900/60">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="doc-badge" class="font-mono-code text-xs font-bold px-2.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/40">INV-9013</span>
+          <span id="doc-zone-tag" class="text-[11px] font-semibold text-slate-400">Zona 1 • Penagihan</span>
+        </div>
+        <h2 id="doc-title" class="text-base font-bold text-white mt-1.5 leading-snug">Penjualan Fiktif (Ghost Invoice)</h2>
+      </div>
+      <button onclick="closeDetailDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" aria-label="Tutup">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Drawer Scrollable Content -->
+    <div class="p-4 overflow-y-auto space-y-3 text-xs">
+      <!-- Key Metrics Box -->
+      <div class="grid grid-cols-2 gap-2">
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+          <span class="text-slate-400 block text-[11px]">Nilai Transaksi</span>
+          <span id="doc-nominal" class="font-mono-code text-sm font-bold text-emerald-400 mt-0.5 block">Rp2.100.000.000</span>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+          <span class="text-slate-400 block text-[11px]">Status Pengujian</span>
+          <span id="doc-status" class="font-bold text-rose-400 mt-0.5 block">Salah Saji Material</span>
+        </div>
+      </div>
+
+      <!-- Asersi Terdampak -->
+      <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+        <span class="text-[11px] uppercase tracking-wider font-bold text-amber-400 block mb-1">Asersi & Risiko Audit (Arens)</span>
+        <p id="doc-asersi" class="text-slate-200 font-semibold">Occurrence (Keterjadian) — Overstatement Pendapatan</p>
+      </div>
+
+      <!-- Visualisasi di Diorama -->
+      <div>
+        <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">Representasi Visual Miniatur</span>
+        <p id="doc-visual" class="text-slate-300 leading-relaxed bg-slate-800/40 p-2.5 rounded-xl border border-slate-700/50">
+          Faktur mengambang di atas baki outgoing invoice tanpa lampiran Surat Jalan, disorot lampu indikator merah.
+        </p>
+      </div>
+
+      <!-- Analisis Temuan -->
+      <div>
+        <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400 block mb-1">Analisis Bukti & Prosedur Audit</span>
+        <p id="doc-desc" class="text-slate-300 leading-relaxed">
+          Faktur diterbitkan tanpa adanya pengeluaran fisik barang dari gudang logistik PT TLI.
+        </p>
+      </div>
+
+      <!-- Usulan Jurnal Koreksi (AJE) -->
+      <div id="doc-aje-box" class="p-3 rounded-xl bg-indigo-950/50 border border-indigo-500/30">
+        <span class="text-[11px] uppercase tracking-wider font-bold text-indigo-300 block mb-1.5">Usulan Jurnal Penyesuaian (AJE)</span>
+        <pre id="doc-aje" class="font-mono-code text-[11px] text-indigo-100 whitespace-pre-wrap leading-relaxed">Dr. Penjualan (4110)   Rp2.100.000.000
+    Cr. Piutang Usaha (1120)   Rp2.100.000.000</pre>
+      </div>
+    </div>
+
+    <!-- Drawer Footer Navigation -->
+    <div class="p-3 border-t border-slate-800 bg-slate-900/70 flex justify-between items-center">
+      <button onclick="navigateArtifact(-1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">← Sebelumnya</button>
+      <span id="doc-counter" class="text-[11px] font-mono-code text-slate-400">1 / 9</span>
+      <button onclick="navigateArtifact(1)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">Berikutnya →</button>
+    </div>
+  </aside>
+
+  <!-- Modal Simulasi AJE 1-5 & Penerbitan Opini Partner (Zona 4 Interactive) -->
+  <div id="simulator-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-600/40">
+      <div class="p-4 sm:p-5 border-b border-slate-700 flex justify-between items-center bg-slate-900/80">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-widest text-emerald-400">Zona 4 • Partner Review & Completing the Audit</span>
+          <h2 class="text-lg font-extrabold text-white mt-0.5">Rekonsiliasi Saldo & Simulasi Opini Auditor Independen</h2>
+        </div>
+        <button onclick="closeSimulatorModal()" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-5 text-xs sm:text-sm">
+        <p class="text-slate-300 text-xs leading-relaxed">
+          Centang persetujuan manajemen PT Techno Logistik Indonesia atas usulan <strong class="text-white">Audit Adjusting Journal Entries (AJE 1 s.d. AJE 5)</strong> di bawah ini untuk melihat dampaknya terhadap saldo akun <em>Penjualan (4110)</em>, <em>Piutang Usaha (1120)</em>, dan jenis <strong class="text-emerald-400">Opini Audit</strong> yang diterbitkan Partner:
+        </p>
+
+        <!-- AJE Checkboxes -->
+        <div class="space-y-2" id="aje-checklist">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Comparison Table: Unaudited vs Audited -->
+        <div class="rounded-xl overflow-hidden border border-slate-700 bg-slate-900/90">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-800/90 text-slate-300 border-b border-slate-700">
+                <th class="p-3 font-bold">Akun Buku Besar (2023)</th>
+                <th class="p-3 font-bold text-right">Unaudited (Rp)</th>
+                <th class="p-3 font-bold text-right">Penyesuaian AJE</th>
+                <th class="p-3 font-bold text-right text-emerald-400">Audited (Rp)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800 font-mono-code">
+              <tr>
+                <td class="p-3 font-sans font-semibold text-white">4110 - Penjualan Bersih</td>
+                <td class="p-3 text-right text-slate-300">45.000.000.000</td>
+                <td id="sim-adj-sales" class="p-3 text-right text-rose-400">-2.350.000.000</td>
+                <td id="sim-final-sales" class="p-3 text-right font-bold text-emerald-400">42.650.000.000</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-sans font-semibold text-white">1120 - Piutang Usaha</td>
+                <td class="p-3 text-right text-slate-300">12.400.000.000</td>
+                <td id="sim-adj-ar" class="p-3 text-right text-rose-400">-2.800.000.000</td>
+                <td id="sim-final-ar" class="p-3 text-right font-bold text-emerald-400">9.600.000.000</td>
+              </tr>
+              <tr>
+                <td class="p-3 font-sans font-semibold text-white">1110 - Kas & Bank</td>
+                <td class="p-3 text-right text-slate-300">3.200.000.000</td>
+                <td id="sim-adj-cash" class="p-3 text-right text-emerald-400">+450.000.000</td>
+                <td id="sim-final-cash" class="p-3 text-right font-bold text-emerald-400">3.650.000.000</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Live Audit Opinion Result Box -->
+        <div id="opinion-result-box" class="p-4 rounded-xl border-2 border-emerald-500/50 bg-emerald-950/30 transition-all">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Draft Laporan Auditor Independen (LAI)</span>
+            <span id="opinion-badge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500 text-slate-950">
+              OPINI TANPA MODIFIKASIAN (WTP)
+            </span>
+          </div>
+          <p id="opinion-desc" class="text-xs text-slate-200 mt-2 leading-relaxed">
+            Manajemen PT TLI telah menyetujui dan membukukan seluruh penyesuaian audit material (AJE 1 s.d. AJE 5). Laporan keuangan menyajikan secara wajar dalam semua hal yang material sesuai SAK.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Zone Navigation Bar -->
+  <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass-panel p-2 rounded-2xl flex items-center gap-1.5 sm:gap-2 max-w-[96vw] overflow-x-auto">
+    <button id="nav-all" onclick="focusZone(-1)" class="glass-btn active px-3 py-2 rounded-xl text-xs font-bold text-white whitespace-nowrap flex items-center gap-1.5">
+      <span>🏛️</span> <span>Semua Zona</span>
+    </button>
+    <button id="nav-0" onclick="focusZone(0)" class="glass-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap flex items-center gap-1.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+      <span>1. Gudang & Penjualan</span>
+    </button>
+    <button id="nav-1" onclick="focusZone(1)" class="glass-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap flex items-center gap-1.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+      <span>2. Kasir & Pengendalian</span>
+    </button>
+    <button id="nav-2" onclick="focusZone(2)" class="glass-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap flex items-center gap-1.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+      <span>3. Meja Auditor & KKP</span>
+    </button>
+    <button id="nav-3" onclick="focusZone(3)" class="glass-btn px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 whitespace-nowrap flex items-center gap-1.5">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+      <span>4. Ruang Partner & Opini</span>
+    </button>
+  </nav>
+
+  <!-- Helper Hint at Bottom Right (Desktop) -->
+  <div class="hidden lg:block fixed bottom-4 right-4 z-10 text-[11px] text-slate-400 bg-slate-900/75 px-3 py-1.5 rounded-lg border border-slate-800">
+    🖱️ Klik & Seret: Putar • Scroll: Zoom • Klik Pin 3D: Inspeksi Bukti
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. DATA MASTER ARTEFAK AUDIT & JURNAL KOREKSI (PT TECHNO LOGISTIK INDONESIA)
+     * ============================================================================
+     */
+    const auditArtifacts = [
+      {
+        id: 'BL-8804',
+        shortLabel: 'BL-8804 (Unbilled)',
+        name: 'Pengiriman Belum Ditagih (Unbilled Shipment)',
+        nominal: 'Rp950.000.000',
+        status: 'Salah Saji (Understatement)',
+        statusColor: 'text-amber-400',
+        zone: 0,
+        zoneName: 'Zona 1 • Loading Dock Gudang',
+        asersi: 'Completeness (Kelengkapan) & Cut-off',
+        visual: 'Palet kardus di atas dermaga muat samping truk boks PT TLI dengan lampu sorot kuning dan label peringatan "UNBILLED SHIPMENT".',
+        desc: 'Barang logistik telah keluar dari gudang dan dikirim kepada pelanggan sebelum 31 Desember 2023, namun staf penagihan (billing) lalai menerbitkan faktur penjualan hingga tutup buku.',
+        aje: 'AJE 3:\nDr. Piutang Usaha (1120)     Rp950.000.000\n    Cr. Penjualan (4110)         Rp950.000.000',
+        pos: [-25.5, 3.2, 3.2],
+        color: 0xf59e0b
+      },
+      {
+        id: 'INV-9011',
+        shortLabel: 'INV-9011 (Valid)',
+        name: 'Transaksi Penjualan Normal / Valid (Sampel Kontrol)',
+        nominal: 'Rp800.000.000',
+        status: 'Lolos Uji (Verified)',
+        statusColor: 'text-emerald-400',
+        zone: 0,
+        zoneName: 'Zona 1 • Meja Penagihan',
+        asersi: 'Semua Asersi Terpenuhi (Matched & Verified)',
+        visual: 'Miniatur faktur rapi berstempel hijau "MATCHED & VERIFIED", terhubung benang hijau ke Surat Jalan dan Purchase Order (PO) pelanggan.',
+        desc: 'Sampel representatif dalam pengujian TOC & STOT yang memiliki otorisasi kredit lengkap, kesesuaian kuantitas surat jalan, dan akurasi perhitungan harga.',
+        aje: 'Tidak memerlukan jurnal koreksi (Saldo wajar & terverifikasi).',
+        pos: [-20.5, 2.5, -3.5],
+        color: 0x10b981
+      },
+      {
+        id: 'INV-9012',
+        shortLabel: 'INV-9012 (Override)',
+        name: 'Pelanggaran Otorisasi Batas Kredit (Manual Override)',
+        nominal: 'Rp1.200.000.000',
+        status: 'Deviasi Pengendalian',
+        statusColor: 'text-orange-400',
+        zone: 0,
+        zoneName: 'Zona 1 • Staf Penjualan',
+        asersi: 'Valuation & Allocation (Risiko Piutang Tak Tertagih)',
+        visual: 'Lembaran faktur di samping monitor ERP yang berkedip oranye bertuliskan "CREDIT LIMIT OVERRIDDEN" tanpa paraf komite kredit.',
+        desc: 'Plafon kredit pelanggan dilewati secara manual di sistem ERP tanpa analisis kelayakan kredit. Meningkatkan penilaian Control Risk menjadi HIGH dan memerlukan evaluasi cadangan kerugian piutang.',
+        aje: 'Evaluasi Penyisihan Piutang Tak Tertagih (AFDA) pada pengujian saldo rinci.',
+        pos: [-17.5, 2.8, -3.2],
+        color: 0xf97316
+      },
+      {
+        id: 'INV-9013',
+        shortLabel: 'INV-9013 (Fiktif)',
+        name: 'Penjualan Fiktif (Ghost Invoice)',
+        nominal: 'Rp2.100.000.000',
+        status: 'Salah Saji Material (Fraud)',
+        statusColor: 'text-rose-400',
+        zone: 0,
+        zoneName: 'Zona 1 • Baki Outgoing Invoice',
+        asersi: 'Occurrence (Keterjadian) — Overstatement Pendapatan',
+        visual: 'Faktur melayang di atas baki tanpa lampiran Surat Jalan/Bill of Lading, ditancapi bendera merah "GHOST INVOICE".',
+        desc: 'Faktur penjualan diakui dalam jurnal penjualan pada akhir tahun tanpa adanya pengiriman fisik barang dari gudang logistik PT TLI.',
+        aje: 'AJE 1:\nDr. Penjualan (4110)       Rp2.100.000.000\n    Cr. Piutang Usaha (1120)   Rp2.100.000.000',
+        pos: [-14.2, 2.9, 2.2],
+        color: 0xef4444
+      },
+      {
+        id: 'INV-9015',
+        shortLabel: 'INV-9015 (Duplikat)',
+        name: 'Pencatatan Ganda Invois (Duplicate Recording)',
+        nominal: 'Rp1.500.000.000',
+        status: 'Salah Saji Akurasi',
+        statusColor: 'text-rose-400',
+        zone: 0,
+        zoneName: 'Zona 1 • Meja Penagihan',
+        asersi: 'Accuracy (Akurasi) & Occurrence',
+        visual: 'Dua lembar faktur identik yang dijepit klip binder merah besar berlabel "DUPLICATE ENTRY - REMOVE SECOND POSTING".',
+        desc: 'Satu transaksi pengiriman yang sama diposting dua kali ke dalam buku jurnal penjualan dan buku pembantu piutang dagang.',
+        aje: 'AJE 2:\nDr. Penjualan (4110)       Rp1.500.000.000\n    Cr. Piutang Usaha (1120)   Rp1.500.000.000',
+        pos: [-12.5, 2.5, -2.2],
+        color: 0xef4444
+      },
+      {
+        id: 'CR-4012',
+        shortLabel: 'CR-4012 (Lapping)',
+        name: 'Keterlambatan Setoran Kas / Indikasi Lapping',
+        nominal: 'Rp450.000.000',
+        status: 'Control Risk: HIGH',
+        statusColor: 'text-rose-400',
+        zone: 1,
+        zoneName: 'Zona 2 • Brankas Kasir',
+        asersi: 'Timing (Pisah Batas Kas) & Existence',
+        visual: 'Brankas baja setengah terbuka berisi tumpukan cek/slip CR-4012 dengan kalender meja dilingkari merah "7-DAY DELAYED DEPOSIT".',
+        desc: 'Penerimaan kas pelunasan piutang tertahan selama 7 hari di laci kasir sebelum disetorkan ke rekening bank perusahaan, mengindikasikan lemahnya pemisahan tugas dan potensi lapping.',
+        aje: 'AJE 5:\nDr. Kas & Bank (1110)        Rp450.000.000\n    Cr. Piutang Usaha (1120)     Rp450.000.000',
+        pos: [-3.2, 3.3, 1.5],
+        color: 0xf43f5e
+      },
+      {
+        id: 'CM-1002',
+        shortLabel: 'CM-1002 (Retur Fiktif)',
+        name: 'Nota Kredit Retur Penjualan Fiktif',
+        nominal: 'Rp300.000.000',
+        status: 'Salah Saji Material',
+        statusColor: 'text-rose-400',
+        zone: 1,
+        zoneName: 'Zona 2 • Baki Nota Kredit',
+        asersi: 'Occurrence (Keterjadian Retur Penjualan)',
+        visual: 'Lembaran memo kredit merah muda berstempel silang merah "NO RECEIVING REPORT" terselip di meja kasir.',
+        desc: 'Pengurangan saldo piutang pelanggan dilakukan melalui penerbitan nota kredit tanpa adanya Laporan Penerimaan Barang retur fisik dari bagian gudang.',
+        aje: 'AJE 4:\nDr. Piutang Usaha (1120)     Rp300.000.000\n    Cr. Retur Penjualan (4120)   Rp300.000.000',
+        pos: [2.5, 2.6, -2.2],
+        color: 0xf43f5e
+      },
+      {
+        id: 'KKP-2023',
+        shortLabel: 'KKP-TOC-STOT-2023',
+        name: 'Kertas Kerja Pemeriksaan (KKP) & Lead Schedule',
+        nominal: 'Akun 4110 & 1120',
+        status: 'Dokumentasi Audit',
+        statusColor: 'text-blue-400',
+        zone: 2,
+        zoneName: 'Zona 3 • Meja Kerja Auditor',
+        asersi: 'Vouching, Tracing, Footing & Konfirmasi Positif',
+        visual: 'Lembar kerja besar terbentang dengan red audit tickmarks (✓, Σ), kalkulator cetak, binder AR Subsidiary Ledger, serta surat konfirmasi "SALDO BERBEDA".',
+        desc: 'Mendokumentasikan pengujian pengendalian (TOC), pengujian substantif transaksi (STOT), balasan konfirmasi positif debitur (PT Cyber Jaya, PT Mega Buana, PT Smart Inovasi), dan rekapitulasi AJE 1-5.',
+        aje: 'Total Dampak Bersih ke Penjualan: -Rp2.350.000.000\nTotal Dampak Bersih ke Piutang: -Rp2.800.000.000',
+        pos: [12.5, 3.0, 0.5],
+        color: 0x3b82f6
+      },
+      {
+        id: 'OPINI-2023',
+        shortLabel: 'LAI & Opini WTP',
+        name: 'Laporan Auditor Independen & Review Partner',
+        nominal: 'Opini WTP Bersyarat AJE',
+        status: 'Tahap Penyelesaian',
+        statusColor: 'text-emerald-400',
+        zone: 3,
+        zoneName: 'Zona 4 • Ruang Executive Partner',
+        asersi: 'Penyajian & Pengungkapan Wajar (SAK)',
+        visual: 'Ruang panel kayu mahogany dengan lampu meja hijau zamrud, papan perbandingan Unaudited vs Audited 2023, dan sertifikat Laporan Auditor Independen.',
+        desc: 'Audit Engagement Partner menelaah Audit Findings Memorandum. Opini Tanpa Modifikasian (Unmodified Opinion) diterbitkan dengan syarat seluruh koreksi AJE 1 s.d. 5 dibukukan oleh manajemen PT TLI.',
+        aje: 'Klik tombol "Simulasi AJE 1-5 & Opini" di panel kiri atas untuk menguji penerbitan opini.',
+        pos: [23.5, 3.1, 0.2],
+        color: 0x10b981
+      }
+    ];
+
+    // Data Simulasi AJE 1 s.d. 5
+    const ajeItems = [
+      { id: 'AJE 1', doc: 'INV-9013', title: 'Pembalikan Penjualan Fiktif (Ghost Invoice)', salesDelta: -2100000000, arDelta: -2100000000, cashDelta: 0, checked: true },
+      { id: 'AJE 2', doc: 'INV-9015', title: 'Eliminasi Pencatatan Ganda Invois Penjualan', salesDelta: -1500000000, arDelta: -1500000000, cashDelta: 0, checked: true },
+      { id: 'AJE 3', doc: 'BL-8804', title: 'Pengakuan Akrual Pengiriman Belum Ditagih (Unbilled)', salesDelta: 950000000, arDelta: 950000000, cashDelta: 0, checked: true },
+      { id: 'AJE 4', doc: 'CM-1002', title: 'Pembatalan Nota Kredit Retur Fiktif Tanpa Bukti Gudang', salesDelta: 300000000, arDelta: 300000000, cashDelta: 0, checked: true },
+      { id: 'AJE 5', doc: 'CR-4012', title: 'Koreksi Pisah Batas Kas Tertahan 7 Hari di Kasir', salesDelta: 0, arDelta: -450000000, cashDelta: 450000000, checked: true }
+    ];
+
+    const zoneCameraViews = [
+      { cam: [-18.5, 13.5, 17.5], look: [-18.5, 1.2, 0] }, // Zona 1
+      { cam: [-1.5, 12.5, 16.5], look: [-1.5, 1.2, 0] },   // Zona 2
+      { cam: [11.5, 12.5, 16.5], look: [11.5, 1.2, 0] },   // Zona 3
+      { cam: [23.5, 12.5, 16.5], look: [23.5, 1.2, 0] }    // Zona 4
+    ];
+
+    /**
+     * ============================================================================
+     * 2. INISIALISASI SCENE, KAMERA, RENDERER & PENCAHAYAAN STUDIO TILT-SHIFT
+     * ============================================================================
+     */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090d16);
+    scene.fog = new THREE.FogExp2(0x090d16, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 500);
+    camera.position.set(0, 31, 46);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2.12;
+    controls.minDistance = 8;
+    controls.maxDistance = 80;
+
+    // Studio Lighting Setup
+    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.55);
+    scene.add(ambientLight);
+
+    const mainKeyLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+    mainKeyLight.position.set(18, 42, 24);
+    mainKeyLight.castShadow = true;
+    mainKeyLight.shadow.mapSize.width = 2048;
+    mainKeyLight.shadow.mapSize.height = 2048;
+    mainKeyLight.shadow.camera.near = 5;
+    mainKeyLight.shadow.camera.far = 110;
+    const d = 36;
+    mainKeyLight.shadow.camera.left = -d;
+    mainKeyLight.shadow.camera.right = d;
+    mainKeyLight.shadow.camera.top = d;
+    mainKeyLight.shadow.camera.bottom = -d;
+    mainKeyLight.shadow.bias = -0.0005;
+    scene.add(mainKeyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.45);
+    rimLight.position.set(-28, 22, -25);
+    scene.add(rimLight);
+
+    // Helper: Procedural Canvas Texture Generator untuk Label Miniatur
+    function createLabelTexture(bgColor, borderColor, titleText, subText, textColor = '#ffffff') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, 512, 256);
+
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(10, 10, 492, 236);
+
+      ctx.fillStyle = textColor;
+      ctx.font = 'bold 44px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(titleText, 256, 95);
+
+      ctx.font = 'bold 28px monospace';
+      ctx.fillStyle = borderColor;
+      ctx.fillText(subText, 256, 168);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Helper: Create Mini Figurine (Peg-style architectural miniature person)
+    function createFigurine(suitColor, skinColor = 0xf1c27d, hasGlasses = false) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: suitColor, roughness: 0.5 });
+      const headMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.4 });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 1.35, 16), bodyMat);
+      torso.position.y = 0.7;
+      torso.castShadow = true;
+      group.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 16), headMat);
+      head.position.y = 1.65;
+      head.castShadow = true;
+      group.add(head);
+
+      if (hasGlasses) {
+        const glassMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.1), glassMat);
+        glass.position.set(0, 1.68, 0.28);
+        group.add(glass);
+      }
+      return group;
+    }
+
+    /**
+     * ============================================================================
+     * 3. ARSITEKTUR DASAR DIORAMA (DARK WALNUT BASE & 4 ZONA CUTAWAY)
+     * ============================================================================
+     */
+    const dioramaGroup = new THREE.Group();
+    scene.add(dioramaGroup);
+
+    // Alas Kayu Dark Walnut Berundak (Isometric Cutaway Base)
+    const walnutMat = new THREE.MeshStandardMaterial({ color: 0x2b1810, roughness: 0.45, metalness: 0.1 });
+    const walnutTrimMat = new THREE.MeshStandardMaterial({ color: 0x452719, roughness: 0.35 });
+
+    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(62, 1.8, 20), walnutMat);
+    basePlinth.position.y = -0.9;
+    basePlinth.receiveShadow = true;
+    dioramaGroup.add(basePlinth);
+
+    const baseRim = new THREE.Mesh(new THREE.BoxGeometry(63.2, 0.5, 21.2), walnutTrimMat);
+    baseRim.position.y = -1.65;
+    baseRim.receiveShadow = true;
+    dioramaGroup.add(baseRim);
+
+    // 4 Lantai Zona & Dinding Latar Cutaway
+    const zoneConfigs = [
+      { x: -19.5, w: 19, floorColor: 0x334155, wallColor: 0x1e293b, title: 'ZONA 1: GUDANG & PENJUALAN PT TLI', accent: '#f59e0b' },
+      { x: -2.0,  w: 13, floorColor: 0x273549, wallColor: 0x1e293b, title: 'ZONA 2: KASIR & PENGENDALIAN', accent: '#f43f5e' },
+      { x: 11.5,  w: 12, floorColor: 0x1e3a5f, wallColor: 0x172554, title: 'ZONA 3: MEJA AUDITOR & KKP', accent: '#3b82f6' },
+      { x: 23.5,  w: 10, floorColor: 0x291d18, wallColor: 0x3f2318, title: 'ZONA 4: RUANG PARTNER & OPINI', accent: '#10b981' }
+    ];
+
+    zoneConfigs.forEach((z, idx) => {
+      // Lantai Zona
+      const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(z.w - 0.3, 0.25, 18.2),
+        new THREE.MeshStandardMaterial({ color: z.floorColor, roughness: 0.75 })
+      );
+      floor.position.set(z.x, 0.12, 0);
+      floor.receiveShadow = true;
+      dioramaGroup.add(floor);
+
+      // Dinding Belakang Cutaway (Setengah Tinggi agar tampak isometrik)
+      const backWall = new THREE.Mesh(
+        new THREE.BoxGeometry(z.w - 0.3, 5.2, 0.35),
+        new THREE.MeshStandardMaterial({ color: z.wallColor, roughness: 0.6 })
+      );
+      backWall.position.set(z.x, 2.7, -8.9);
+      backWall.receiveShadow = true;
+      backWall.castShadow = true;
+      dioramaGroup.add(backWall);
+
+      // Papan Nama Zona di Dinding Belakang
+      const bannerTex = createLabelTexture('#0f172a', z.accent, z.title, `TAHAP ${idx + 1} ALUR AUDIT`, '#f8fafc');
+      const banner = new THREE.Mesh(
+        new THREE.PlaneGeometry(z.w * 0.78, 1.5),
+        new THREE.MeshBasicMaterial({ map: bannerTex })
+      );
+      banner.position.set(z.x, 4.1, -8.7);
+      dioramaGroup.add(banner);
+
+      // Sekat Pemisah Antar Zona (Low Balsa/Acrylic Divider)
+      if (idx < 3) {
+        const divX = z.x + z.w / 2;
+        const divider = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 2.2, 17.5),
+          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, transparent: true, opacity: 0.75 })
+        );
+        divider.position.set(divX, 1.2, 0);
+        dioramaGroup.add(divider);
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 4. DETAIL MINIATUR ZONA 1: GUDANG LOGISTIK, TRUK PT TLI, ERP & INVOICE
+     * ============================================================================
+     */
+    // Dermaga Muat (Loading Dock Platform)
+    const dockPlatform = new THREE.Mesh(
+      new THREE.BoxGeometry(7.5, 1.1, 8.5),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 })
+    );
+    dockPlatform.position.set(-24.5, 0.75, -2.5);
+    dockPlatform.receiveShadow = true;
+    dockPlatform.castShadow = true;
+    dioramaGroup.add(dockPlatform);
+
+    // Miniatur Truk Boks Logistik PT TLI di Dermaga Muat
+    const truckGroup = new THREE.Group();
+    truckGroup.position.set(-25.2, 0.25, 4.2);
+
+    // Boks Kargo Truk
+    const truckBoxTex = createLabelTexture('#1d4ed8', '#fbbf24', 'PT TECHNO LOGISTIK', 'ARMADA LOGISTIK TLI');
+    const cargoBox = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 2.6, 2.4),
+      new THREE.MeshStandardMaterial({ map: truckBoxTex, roughness: 0.4 })
+    );
+    cargoBox.position.set(-0.6, 1.8, 0);
+    cargoBox.castShadow = true;
+    truckGroup.add(cargoBox);
+
+    // Kabin Kepala Truk
+    const cab = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 2.0, 2.3),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+    );
+    cab.position.set(2.5, 1.5, 0);
+    cab.castShadow = true;
+    truckGroup.add(cab);
+
+    // Roda Truk
+    const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 16);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+    [[-1.8, 1.2], [-1.8, -1.2], [2.4, 1.2], [2.4, -1.2]].forEach(([wx, wz]) => {
+      const wheel = new THREE.Mesh(wheelGeo, wheelMat);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(wx, 0.45, wz);
+      truckGroup.add(wheel);
+    });
+    dioramaGroup.add(truckGroup);
+
+    // Palet Kayu & Kardus BL-8804 (Unbilled Shipment) + Sorotan Lampu Kuning
+    const pallet = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.25, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x92400e })
+    );
+    pallet.position.set(-21.8, 0.35, 3.8);
+    dioramaGroup.add(pallet);
+
+    const blBoxTex = createLabelTexture('#d97706', '#fef08a', 'BL-8804', 'UNBILLED SHIPMENT');
+    const blBox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 1.4, 1.6),
+      new THREE.MeshStandardMaterial({ map: blBoxTex })
+    );
+    blBox.position.set(-21.8, 1.15, 3.8);
+    blBox.castShadow = true;
+    dioramaGroup.add(blBox);
+
+    const yellowSpot = new THREE.PointLight(0xfbbf24, 1.5, 8);
+    yellowSpot.position.set(-21.8, 3.5, 3.8);
+    dioramaGroup.add(yellowSpot);
+
+    // Kubikel Staf Penjualan & Monitor ERP Berkedip "CREDIT LIMIT OVERRIDDEN"
+    const salesDesk = new THREE.Mesh(
+      new THREE.BoxGeometry(4.5, 1.1, 2.5),
+      new THREE.MeshStandardMaterial({ color: 0x64748b })
+    );
+    salesDesk.position.set(-17.8, 0.75, -3.5);
+    salesDesk.castShadow = true;
+    dioramaGroup.add(salesDesk);
+
+    const erpTex = createLabelTexture('#7c2d12', '#fb923c', 'ERP ALERT!', 'CREDIT LIMIT OVERRIDDEN');
+    const erpMat = new THREE.MeshBasicMaterial({ map: erpTex });
+    const erpMonitor = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 0.15), erpMat);
+    erpMonitor.position.set(-17.8, 1.9, -3.8);
+    dioramaGroup.add(erpMonitor);
+
+    const salesStaff = createFigurine(0x0284c7);
+    salesStaff.position.set(-18.5, 0.25, -1.8);
+    dioramaGroup.add(salesStaff);
+
+    // Meja Staf Penagihan (Billing Desk) dengan INV-9013 Melayang & INV-9015 Duplikat
+    const billingDesk = new THREE.Mesh(
+      new THREE.BoxGeometry(5.5, 1.1, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0x475569 })
+    );
+    billingDesk.position.set(-13.5, 0.75, 0.5);
+    billingDesk.castShadow = true;
+    dioramaGroup.add(billingDesk);
+
+    // INV-9013 Ghost Invoice (Melayang di atas baki)
+    const ghostInvTex = createLabelTexture('#fee2e2', '#ef4444', 'INV-9013', 'GHOST INVOICE (2.1M)', '#991b1b');
+    const ghostInvoiceMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.08, 1.8),
+      new THREE.MeshStandardMaterial({ map: ghostInvTex, emissive: 0x7f1d1d, emissiveIntensity: 0.4 })
+    );
+    ghostInvoiceMesh.position.set(-14.2, 2.05, 1.8);
+    ghostInvoiceMesh.rotation.y = 0.25;
+    dioramaGroup.add(ghostInvoiceMesh);
+
+    // INV-9015 Duplicate Invoices (Dua lembar dijepit klip merah)
+    const dupInvTex = createLabelTexture('#fef2f2', '#dc2626', 'INV-9015', 'DUPLICATE ENTRY', '#7f1d1d');
+    const dupSheet1 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 1.6), new THREE.MeshStandardMaterial({ map: dupInvTex }));
+    dupSheet1.position.set(-12.5, 1.38, -1.2);
+    const dupSheet2 = dupSheet1.clone();
+    dupSheet2.position.set(-12.2, 1.46, -1.0);
+    dupSheet2.rotation.y = -0.2;
+    dioramaGroup.add(dupSheet1, dupSheet2);
+
+    /**
+     * ============================================================================
+     * 5. DETAIL MINIATUR ZONA 2: KASIR, BRANKAS TERBUKA & CONTROL RISK HIGH
+     * ============================================================================
+     */
+    // Bilik Kasir dengan Kaca Akrilik Transparan
+    const cashierCounter = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 1.3, 2.8),
+      new THREE.MeshStandardMaterial({ color: 0x334155 })
+    );
+    cashierCounter.position.set(-2.2, 0.85, 0.5);
+    cashierCounter.castShadow = true;
+    dioramaGroup.add(cashierCounter);
+
+    const acrylicGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(5.0, 1.6, 0.12),
+      new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.32, roughness: 0.1 })
+    );
+    acrylicGlass.position.set(-2.2, 2.25, 1.7);
+    dioramaGroup.add(acrylicGlass);
+
+    // Brankas Baja Setengah Terbuka (CR-4012)
+    const safeBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 2.2, 1.8),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.3 })
+    );
+    safeBody.position.set(-4.8, 1.35, -2.5);
+    safeBody.castShadow = true;
+    dioramaGroup.add(safeBody);
+
+    const safeDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8, 1.9, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.25 })
+    );
+    safeDoor.position.set(-3.8, 1.35, -1.3);
+    safeDoor.rotation.y = -0.85; // Pintu brankas terbuka sebagian
+    dioramaGroup.add(safeDoor);
+
+    // Nota Kredit Merah Muda CM-1002
+    const cmTex = createLabelTexture('#fbcfe8', '#e11d48', 'CM-1002', 'NO RECEIVING REPORT', '#881337');
+    const cmCard = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.08, 1.7),
+      new THREE.MeshStandardMaterial({ map: cmTex })
+    );
+    cmCard.position.set(1.8, 1.38, -1.5);
+    dioramaGroup.add(cmCard);
+
+    // Papan Indikator "CONTROL RISK: HIGH" di Dinding Zona 2
+    const crBoardTex = createLabelTexture('#4c0519', '#f43f5e', 'CONTROL RISK: HIGH', 'DEV: LAPPING & NO OTHORIZATION');
+    const crBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.5, 1.8),
+      new THREE.MeshBasicMaterial({ map: crBoardTex })
+    );
+    crBoard.position.set(-2.0, 2.3, -8.68);
+    dioramaGroup.add(crBoard);
+
+    /**
+     * ============================================================================
+     * 6. DETAIL MINIATUR ZONA 3: MEJA AUDITOR EKSTERNAL, KKP & RED TICKMARKS
+     * ============================================================================
+     */
+    const auditTable = new THREE.Mesh(
+      new THREE.BoxGeometry(7.8, 1.15, 4.4),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55 })
+    );
+    auditTable.position.set(11.5, 0.78, 0.2);
+    auditTable.castShadow = true;
+    auditTable.receiveShadow = true;
+    dioramaGroup.add(auditTable);
+
+    // Lembar Kertas Kerja Utama Terbentang: KKP-TOC-STOT-SALES-2023
+    const kkpTex = createLabelTexture('#f8fafc', '#2563eb', 'KKP-TOC-STOT-2023', '✓ Σ CROSS-FOOT | AJE 1-5', '#0f172a');
+    const kkpSheet = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.06, 2.4),
+      new THREE.MeshStandardMaterial({ map: kkpTex })
+    );
+    kkpSheet.position.set(11.5, 1.4, 0.3);
+    dioramaGroup.add(kkpSheet);
+
+    // Binder AR Subsidiary Ledger & Surat Konfirmasi Piutang
+    const binder1 = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.45, 1.8),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8 })
+    );
+    binder1.position.set(8.8, 1.58, -0.8);
+    dioramaGroup.add(binder1);
+
+    const confTex = createLabelTexture('#fff1f2', '#e11d48', 'KONFIRMASI PIUTANG', 'SALDO BERBEDA!', '#9f1239');
+    const confStack = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.25, 1.7),
+      new THREE.MeshStandardMaterial({ map: confTex })
+    );
+    confStack.position.set(14.1, 1.48, -0.6);
+    dioramaGroup.add(confStack);
+
+    // Dua Figur Auditor Bekerja (Satu Memegang Kaca Pembesar, Satu Pena Merah)
+    const auditor1 = createFigurine(0x1e293b, 0xf1c27d, true);
+    auditor1.position.set(10.4, 0.25, 3.1);
+    dioramaGroup.add(auditor1);
+
+    const auditor2 = createFigurine(0x334155, 0xe0ac69, false);
+    auditor2.position.set(12.8, 0.25, -2.6);
+    dioramaGroup.add(auditor2);
+
+    /**
+     * ============================================================================
+     * 7. DETAIL MINIATUR ZONA 4: RUANG PARTNER MAHOGANY & OPINI AUDITOR
+     * ============================================================================
+     */
+    const partnerDesk = new THREE.Mesh(
+      new THREE.BoxGeometry(5.6, 1.25, 3.4),
+      new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.35 })
+    );
+    partnerDesk.position.set(23.5, 0.85, 0.2);
+    partnerDesk.castShadow = true;
+    dioramaGroup.add(partnerDesk);
+
+    // Banker's Desk Lamp Hijau Zamrud
+    const lampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.35, 0.15, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8 })
+    );
+    lampBase.position.set(21.5, 1.55, -0.9);
+    const lampStem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8 })
+    );
+    lampStem.position.set(21.5, 1.95, -0.9);
+    const lampShade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.22, 0.65, 16),
+      new THREE.MeshStandardMaterial({ color: 0x059669, emissive: 0x047857, emissiveIntensity: 0.6 })
+    );
+    lampShade.rotation.z = Math.PI / 2;
+    lampShade.position.set(21.5, 2.35, -0.9);
+    dioramaGroup.add(lampBase, lampStem, lampShade);
+
+    const emeraldLight = new THREE.PointLight(0x10b981, 1.2, 7);
+    emeraldLight.position.set(21.5, 2.2, -0.6);
+    dioramaGroup.add(emeraldLight);
+
+    // Dokumen Laporan Auditor Independen (LAI) Berstempel Emas
+    const laiTex = createLabelTexture('#fffbeb', '#d97706', 'LAPORAN AUDITOR INDEPENDEN', 'OPINI TANPA MODIFIKASIAN', '#78350f');
+    const laiDoc = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 0.08, 1.8),
+      new THREE.MeshStandardMaterial({ map: laiTex })
+    );
+    laiDoc.position.set(23.6, 1.52, 0.3);
+    dioramaGroup.add(laiDoc);
+
+    // Papan Display Perbandingan Unaudited vs Audited 2023 di Dinding Zona 4
+    const reconTex = createLabelTexture('#064e3b', '#34d399', 'UNAUDITED vs AUDITED 2023', 'PENJUALAN: 45M -> 42.65M');
+    const reconBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.8, 1.8),
+      new THREE.MeshBasicMaterial({ map: reconTex })
+    );
+    reconBoard.position.set(23.5, 2.3, -8.68);
+    dioramaGroup.add(reconBoard);
+
+    // Figur Audit Engagement Partner
+    const partnerFig = createFigurine(0x0f172a, 0xf1c27d, true);
+    partnerFig.position.set(23.5, 0.25, -2.3);
+    dioramaGroup.add(partnerFig);
+
+    /**
+     * ============================================================================
+     * 8. JALUR BENANG MERAH JEJAK AUDIT (AUDIT TRAIL RIBBON) & PIN INTERAKTIF
+     * ============================================================================
+     */
+    const trailPoints = auditArtifacts.map(a => new THREE.Vector3(a.pos[0], a.pos[1] - 0.5, a.pos[2]));
+    const trailCurve = new THREE.CatmullRomCurve3(trailPoints);
+    const trailGeo = new THREE.TubeGeometry(trailCurve, 120, 0.065, 8, false);
+    const trailMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.85 });
+    const auditTrailMesh = new THREE.Mesh(trailGeo, trailMat);
+    scene.add(auditTrailMesh);
+
+    // Buat Pin 3D & Elemen Label HTML Melayang untuk Setiap Artefak
+    const markers = [];
+    const labelsContainer = document.getElementById('labels-container');
+
+    auditArtifacts.forEach((item, index) => {
+      const pinGroup = new THREE.Group();
+      pinGroup.position.set(...item.pos);
+
+      // Kepala Pin Berpendar
+      const headMesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.45, 1),
+        new THREE.MeshStandardMaterial({
+          color: item.color,
+          emissive: item.color,
+          emissiveIntensity: 0.65,
+          roughness: 0.2
+        })
+      );
+      headMesh.userData = { artifactIndex: index };
+      pinGroup.add(headMesh);
+
+      // Cincin Pulse di Bawah Pin
+      const ringMesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.65, 24),
+        new THREE.MeshBasicMaterial({ color: item.color, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+      );
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.y = -0.9;
+      pinGroup.add(ringMesh);
+
+      // Tiang Pin
+      const stemMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 1.0, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      stemMesh.position.y = -0.5;
+      pinGroup.add(stemMesh);
+
+      scene.add(pinGroup);
+
+      // Elemen Badge HTML Proyeksi 2D
+      const badgeEl = document.createElement('div');
+      badgeEl.className = 'pin-label px-2.5 py-1 rounded-lg text-[11px] font-mono-code font-bold text-white shadow-lg border backdrop-blur-md flex items-center gap-1.5';
+      badgeEl.style.backgroundColor = 'rgba(15, 23, 42, 0.88)';
+      badgeEl.style.borderColor = '#' + item.color.toString(16).padStart(6, '0');
+      badgeEl.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:#${item.color.toString(16).padStart(6, '0')}"></span><span>${item.shortLabel}</span>`;
+      badgeEl.onclick = (e) => {
+        e.stopPropagation();
+        selectArtifact(index);
+      };
+      labelsContainer.appendChild(badgeEl);
+
+      markers.push({
+        group: pinGroup,
+        head: headMesh,
+        ring: ringMesh,
+        badge: badgeEl,
+        data: item
+      });
+    });
+
+    /**
+     * ============================================================================
+     * 9. INTERAKTIVITAS KLIK RAYCASTER, KAMERA SMOOTH & SIMULATOR AJE 1-5
+     * ============================================================================
+     */
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      // Abaikan jika pengguna sedang menggeser (orbit) kamera
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return;
+
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const intersects = raycaster.intersectObjects(markers.map(m => m.head));
+      if (intersects.length > 0) {
+        const idx = intersects[0].object.userData.artifactIndex;
+        selectArtifact(idx);
+      }
+    });
+
+    let currentArtifactIndex = 0;
+    let targetCamPos = null;
+    let targetLookAt = null;
+
+    function selectArtifact(index) {
+      currentArtifactIndex = index;
+      const item = auditArtifacts[index];
+
+      // Isi Data Drawer
+      document.getElementById('doc-badge').innerText = item.id;
+      document.getElementById('doc-zone-tag').innerText = item.zoneName;
+      document.getElementById('doc-title').innerText = item.name;
+      document.getElementById('doc-nominal').innerText = item.nominal;
+      const statusEl = document.getElementById('doc-status');
+      statusEl.innerText = item.status;
+      statusEl.className = `font-bold mt-0.5 block ${item.statusColor}`;
+      document.getElementById('doc-asersi').innerText = item.asersi;
+      document.getElementById('doc-visual').innerText = item.visual;
+      document.getElementById('doc-desc').innerText = item.desc;
+      document.getElementById('doc-aje').innerText = item.aje;
+      document.getElementById('doc-counter').innerText = `${index + 1} / ${auditArtifacts.length}`;
+
+      document.getElementById('detail-drawer').classList.remove('hidden');
+
+      // Arahkan kamera mendekati artefak terpilih secara halus
+      targetLookAt = new THREE.Vector3(item.pos[0], 1.2, item.pos[2]);
+      targetCamPos = new THREE.Vector3(item.pos[0] + 2.5, 9.5, item.pos[2] + 11.5);
+      updateActiveNavButton(item.zone);
+    }
+
+    function navigateArtifact(step) {
+      const nextIdx = (currentArtifactIndex + step + auditArtifacts.length) % auditArtifacts.length;
+      selectArtifact(nextIdx);
+    }
+
+    function closeDetailDrawer() {
+      document.getElementById('detail-drawer').classList.add('hidden');
+    }
+
+    function focusZone(zoneIdx) {
+      closeDetailDrawer();
+      updateActiveNavButton(zoneIdx);
+      if (zoneIdx === -1) {
+        targetCamPos = new THREE.Vector3(0, 31, 46);
+        targetLookAt = new THREE.Vector3(0, 0, 0);
+      } else {
+        const view = zoneCameraViews[zoneIdx];
+        targetCamPos = new THREE.Vector3(...view.cam);
+        targetLookAt = new THREE.Vector3(...view.look);
+      }
+    }
+
+    function updateActiveNavButton(activeIdx) {
+      const ids = ['nav-all', 'nav-0', 'nav-1', 'nav-2', 'nav-3'];
+      ids.forEach((id, i) => {
+        const el = document.getElementById(id);
+        const mappedZone = i === 0 ? -1 : i - 1;
+        if (mappedZone === activeIdx) {
+          el.classList.add('active');
+        } else {
+          el.classList.remove('active');
+        }
+      });
+    }
+
+    // Toggle Audit Trail Ribbon
+    let showTrail = true;
+    function toggleAuditTrail() {
+      showTrail = !showTrail;
+      auditTrailMesh.visible = showTrail;
+      const btn = document.getElementById('btn-trail');
+      btn.querySelector('span').innerText = showTrail ? 'Benang Jejak Audit: ON' : 'Benang Jejak Audit: OFF';
+      btn.classList.toggle('bg-rose-600/90', showTrail);
+      btn.classList.toggle('bg-slate-800', !showTrail);
+    }
+
+    // Toggle 3D Floating Labels
+    let showLabels = true;
+    function toggleLabels() {
+      showLabels = !showLabels;
+      labelsContainer.style.display = showLabels ? 'block' : 'none';
+      document.getElementById('btn-labels').innerText = showLabels ? '🏷️ Label 3D: ON' : '🏷️ Label 3D: OFF';
+    }
+
+    /**
+     * ============================================================================
+     * 10. LOGIKA SIMULATOR AJE 1-5 & PENERBITAN OPINI PARTNER (ZONA 4)
+     * ============================================================================
+     */
+    function formatRupiah(num) {
+      const prefix = num < 0 ? '-' : '';
+      return prefix + Math.abs(num).toLocaleString('id-ID');
+    }
+
+    function renderAjeChecklist() {
+      const listEl = document.getElementById('aje-checklist');
+      listEl.innerHTML = '';
+      ajeItems.forEach((aje, idx) => {
+        const row = document.createElement('label');
+        row.className = 'flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 hover:border-slate-500 cursor-pointer transition';
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <input type="checkbox" ${aje.checked ? 'checked' : ''} onchange="toggleAjeItem(${idx})" class="w-4 h-4 rounded accent-emerald-500 cursor-pointer">
+            <div>
+              <span class="font-mono-code font-bold text-amber-400">${aje.id}</span>
+              <span class="font-mono-code text-slate-400 ml-1">(${aje.doc})</span>
+              <p class="text-slate-200 font-medium text-xs">${aje.title}</p>
+            </div>
+          </div>
+          <span class="font-mono-code text-[11px] font-semibold ${aje.salesDelta < 0 ? 'text-rose-400' : 'text-emerald-400'} whitespace-nowrap">
+            ${aje.salesDelta !== 0 ? (aje.salesDelta > 0 ? '+' : '') + formatRupiah(aje.salesDelta) : 'Reklasifikasi Kas'}
+          </span>
+        `;
+        listEl.appendChild(row);
+      });
+      recalculateSimulation();
+    }
+
+    function toggleAjeItem(idx) {
+      ajeItems[idx].checked = !ajeItems[idx].checked;
+      recalculateSimulation();
+    }
+
+    function recalculateSimulation() {
+      const baseSales = 45000000000;
+      const baseAR = 12400000000;
+      const baseCash = 3200000000;
+
+      let adjSales = 0, adjAR = 0, adjCash = 0, approvedCount = 0;
+      ajeItems.forEach(a => {
+        if (a.checked) {
+          adjSales += a.salesDelta;
+          adjAR += a.arDelta;
+          adjCash += a.cashDelta;
+          approvedCount++;
+        }
+      });
+
+      document.getElementById('sim-adj-sales').innerText = (adjSales > 0 ? '+' : '') + formatRupiah(adjSales);
+      document.getElementById('sim-final-sales').innerText = formatRupiah(baseSales + adjSales);
+
+      document.getElementById('sim-adj-ar').innerText = (adjAR > 0 ? '+' : '') + formatRupiah(adjAR);
+      document.getElementById('sim-final-ar').innerText = formatRupiah(baseAR + adjAR);
+
+      document.getElementById('sim-adj-cash').innerText = (adjCash > 0 ? '+' : '') + formatRupiah(adjCash);
+      document.getElementById('sim-final-cash').innerText = formatRupiah(baseCash + adjCash);
+
+      const box = document.getElementById('opinion-result-box');
+      const badge = document.getElementById('opinion-badge');
+      const desc = document.getElementById('opinion-desc');
+
+      if (approvedCount === ajeItems.length) {
+        box.className = 'p-4 rounded-xl border-2 border-emerald-500/60 bg-emerald-950/35 transition-all';
+        badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500 text-slate-950';
+        badge.innerText = 'OPINI TANPA MODIFIKASIAN (WTP)';
+        desc.innerText = 'Manajemen PT TLI menyetujui seluruh usulan penyesuaian audit (5/5 AJE). Laporan keuangan tahun buku 2023 disajikan secara wajar dalam semua hal yang material sesuai SAK.';
+      } else if (approvedCount >= 3) {
+        box.className = 'p-4 rounded-xl border-2 border-amber-500/60 bg-amber-950/35 transition-all';
+        badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-amber-400 text-slate-950';
+        badge.innerText = 'OPINI WAJAR DENGAN PENGECUALIAN (WDP)';
+        desc.innerText = `Manajemen menolak ${ajeItems.length - approvedCount} jurnal koreksi material (${approvedCount}/5 AJE disetujui). Dampak salah saji bersifat material namun tidak pervasif, sehingga Partner menerbitkan Opini Wajar Dengan Pengecualian (Qualified Opinion).`;
+      } else {
+        box.className = 'p-4 rounded-xl border-2 border-rose-500/60 bg-rose-950/35 transition-all';
+        badge.className = 'px-3 py-1 rounded-full text-xs font-extrabold bg-rose-500 text-white';
+        badge.innerText = 'OPINI TIDAK WAJAR (ADVERSE)';
+        desc.innerText = `Manajemen menolak mayoritas koreksi salah saji material (${approvedCount}/5 AJE disetujui). Penjualan fiktif dan duplikasi menyebabkan laporan keuangan menyesatkan secara material dan pervasif (Adverse Opinion).`;
+      }
+    }
+
+    function openSimulatorModal() {
+      renderAjeChecklist();
+      document.getElementById('simulator-modal').classList.remove('hidden');
+    }
+
+    function closeSimulatorModal() {
+      document.getElementById('simulator-modal').classList.add('hidden');
+    }
+
+    /**
+     * ============================================================================
+     * 11. ANIMATION LOOP & PROYEKSI KOORDINAT 3D -> 2D SCREEN
+     * ============================================================================
+     */
+    const tempVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = performance.now() * 0.0025;
+
+      // Animasi mengambang untuk Ghost Invoice INV-9013 & Monitor ERP berkedip
+      ghostInvoiceMesh.position.y = 2.05 + Math.sin(t * 1.4) * 0.14;
+      erpMat.color.setHex(Math.sin(t * 3) > 0 ? 0xffffff : 0xffedd5);
+
+      // Animasi Pin 3D & Update Posisi Label HTML
+      markers.forEach((m, idx) => {
+        const hoverY = m.data.pos[1] + Math.sin(t + idx * 0.9) * 0.16;
+        m.group.position.y = hoverY;
+        m.head.rotation.y += 0.018;
+
+        const scalePulse = 1 + Math.sin(t * 2 + idx) * 0.15;
+        m.ring.scale.set(scalePulse, scalePulse, 1);
+
+        if (showLabels) {
+          tempVec.set(m.data.pos[0], hoverY + 0.45, m.data.pos[2]);
+          tempVec.project(camera);
+
+          if (tempVec.z < 1) {
+            const x = (tempVec.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-tempVec.y * 0.5 + 0.5) * window.innerHeight;
+            m.badge.style.display = 'flex';
+            m.badge.style.left = `${x}px`;
+            m.badge.style.top = `${y}px`;
+          } else {
+            m.badge.style.display = 'none';
+          }
+        }
+      });
+
+      // Transisi Kamera Smooth
+      if (targetCamPos && targetLookAt) {
+        camera.position.lerp(targetCamPos, 0.065);
+        controls.target.lerp(targetLookAt, 0.065);
+        if (camera.position.distanceTo(targetCamPos) < 0.08) {
+          targetCamPos = null;
+          targetLookAt = null;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Responsif terhadap perubahan ukuran jendela peramban
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
